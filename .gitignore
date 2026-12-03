@@ -2,3 +2,11 @@ logs/
 runs/
 __pycache__/
 *.pyc
+/lecturenote/
+/.venv/
+
+# Large serving weights and the downloadable evaluation bundle
+/checkpoints/serving/smolvla/supervised.pt
+/checkpoints/serving/act/visual.pt
+/checkpoints/serving/diffusion/visual.pt
+/checkpoints/galbot-serving-eval.tar.gz

@@ -1,0 +1,76 @@
+#usda 1.0
+(
+    defaultPrim = "Robot"
+    metersPerUnit = 1
+    upAxis = "Z"
+)
+
+def Xform "Robot" (
+    prepend references = @./galbot_pads.usd@
+)
+{
+    over "root_joint"
+    {
+        rel physics:body1 = </Robot/planar_anchor>
+    }
+
+    def Xform "planar_anchor" (
+        prepend apiSchemas = ["PhysicsRigidBodyAPI", "PhysicsMassAPI"]
+    )
+    {
+        float physics:mass = 1
+        float3 physics:diagonalInertia = (0.1, 0.1, 0.1)
+    }
+
+    def Xform "x_carriage" (
+        prepend apiSchemas = ["PhysicsRigidBodyAPI", "PhysicsMassAPI"]
+    )
+    {
+        float physics:mass = 1
+        float3 physics:diagonalInertia = (0.1, 0.1, 0.1)
+    }
+
+    def Xform "y_carriage" (
+        prepend apiSchemas = ["PhysicsRigidBodyAPI", "PhysicsMassAPI"]
+    )
+    {
+        float physics:mass = 1
+        float3 physics:diagonalInertia = (0.1, 0.1, 0.1)
+    }
+
+    def PhysicsPrismaticJoint "base_slide_x" (
+        prepend apiSchemas = ["PhysicsDriveAPI:linear"]
+    )
+    {
+        uniform token drive:linear:physics:type = "force"
+        float drive:linear:physics:damping = 10000
+        float drive:linear:physics:maxForce = 5000
+        rel physics:body0 = </Robot/planar_anchor>
+        rel physics:body1 = </Robot/x_carriage>
+        uniform token physics:axis = "X"
+    }
+
+    def PhysicsPrismaticJoint "base_slide_y" (
+        prepend apiSchemas = ["PhysicsDriveAPI:linear"]
+    )
+    {
+        uniform token drive:linear:physics:type = "force"
+        float drive:linear:physics:damping = 10000
+        float drive:linear:physics:maxForce = 5000
+        rel physics:body0 = </Robot/x_carriage>
+        rel physics:body1 = </Robot/y_carriage>
+        uniform token physics:axis = "Y"
+    }
+
+    def PhysicsRevoluteJoint "base_turn" (
+        prepend apiSchemas = ["PhysicsDriveAPI:angular"]
+    )
+    {
+        uniform token drive:angular:physics:type = "force"
+        float drive:angular:physics:damping = 10000
+        float drive:angular:physics:maxForce = 5000
+        rel physics:body0 = </Robot/y_carriage>
+        rel physics:body1 = </Robot/base_link>
+        uniform token physics:axis = "Z"
+    }
+}

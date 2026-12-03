@@ -10,3 +10,12 @@ for _s in ("F0", "F1", "F2", "F3"):
         },
         disable_env_checker=True,
     )
+
+for _s in ("F0", "F1"):
+    for _suffix, _cfg_suffix in (("", ""), ("-RandomB", "RandomB")):
+        gym.register(
+            id=f"Galbot-Plate-Mobile-{_s}{_suffix}-v0",
+            entry_point="isaaclab.envs:ManagerBasedRLEnv",
+            kwargs={"env_cfg_entry_point": f"{__name__}.mobile_env_cfg:Mobile{_s}{_cfg_suffix}EnvCfg"},
+            disable_env_checker=True,
+        )

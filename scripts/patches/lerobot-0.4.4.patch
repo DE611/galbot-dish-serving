@@ -1,0 +1,36 @@
+--- a/pyproject.toml
++++ b/pyproject.toml
+@@ -25,7 +25,7 @@
+ 
+ [project]
+ name = "lerobot"
+-version = "0.4.4"
++version = "0.4.4+galbot.1"
+ description = "🤗 LeRobot: State-of-the-art Machine Learning for Real-World Robotics in Pytorch"
+ dynamic = ["readme"]
+ license = { text = "Apache-2.0" }
+@@ -71,7 +71,7 @@
+     "opencv-python-headless>=4.9.0,<4.13.0",
+     "av>=15.0.0,<16.0.0",
+     "jsonlines>=4.0.0,<5.0.0",
+-    "packaging>=24.2,<26.0",
++    "packaging>=23.0,<26.0",
+     "pynput>=1.7.7,<1.9.0",
+     "pyserial>=3.5,<4.0",
+     "wandb>=0.24.0,<0.25.0",
+@@ -82,7 +82,6 @@
+ 
+     "draccus==0.10.0", # TODO: Remove ==
+     "gymnasium>=1.1.1,<2.0.0",
+-    "rerun-sdk>=0.24.0,<0.27.0",
+ 
+     # Support dependencies
+     "deepdiff>=7.0.1,<9.0.0",
+@@ -92,6 +91,7 @@
+ 
+ # Optional dependencies
+ [project.optional-dependencies]
++rerun-viewer = ["rerun-sdk>=0.24.0,<0.27.0"]
+ 
+ # Common
+ pygame-dep = ["pygame>=2.5.1,<2.7.0"]

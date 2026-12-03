@@ -8,7 +8,7 @@ Isaac Sim 5.1 / Isaac Lab 2.3.2 기반으로, Galbot One Charlie(G1)의 왼팔 �
 4. 내려놓고 그리퍼를 연다
 
 > 이 문서는 **다른 PC에서 환경을 처음부터 구성하고 학습을 이어서 진행**하기 위한 인수인계 문서입니다.
-> 현재 진행 상황은 [7. 진행 기록](#7-진행-기록-2026-11-25-기준)과 [8. 다음 할 일](#8-다음-할-일)에 정리되어 있습니다.
+> 현재 진행 상황은 [7. 진행 기록](#7-진행-기록-2026-11-25-기준)과 [8. 기존 run 4 재개 절차](#8-기존-run-4-재개-절차)에 정리되어 있습니다.
 
 ---
 
@@ -34,7 +34,7 @@ Isaac Sim 5.1 / Isaac Lab 2.3.2 기반으로, Galbot One Charlie(G1)의 왼팔 �
 |---|---|
 | OS | Ubuntu 24.04 (x86_64) |
 | GPU | RTX 4060 Laptop 8 GB (1024 env 학습 시 약 2.7 GB 사용) |
-| Python | 3.11 (conda) |
+| Python | 3.11 (프로젝트 .venv) |
 | Isaac Sim | 5.1.0 (pip `isaacsim`) |
 | Isaac Lab | v2.3.2 (커밋 `f4aa17f`, `v2.3.2-13`) |
 | PyTorch | 2.7.0+cu128 |
@@ -45,29 +45,7 @@ Isaac Sim 5.1 / Isaac Lab 2.3.2 기반으로, Galbot One Charlie(G1)의 왼팔 �
 
 ### 2.1 설치
 
-```bash
-# 1) conda env
-conda create -n env_isaaclab python=3.11 -y
-conda activate env_isaaclab
-
-# 2) PyTorch + Isaac Sim 5.1
-pip install torch==2.7.0 torchvision==0.22.0 --index-url https://download.pytorch.org/whl/cu128
-pip install "isaacsim[all,extscache]==5.1.0" --extra-index-url https://pypi.nvidia.com
-
-# 3) Isaac Lab v2.3.2
-git clone https://github.com/isaac-sim/IsaacLab.git
-cd IsaacLab && git checkout v2.3.2     # 원본 PC는 f4aa17f (v2.3.2 + 13 commits)
-./isaaclab.sh --install                # isaaclab, isaaclab_assets, isaaclab_tasks, isaaclab_rl 설치
-pip install rsl-rl-lib==5.0.1
-cd ..
-
-# 4) 이 레포
-git clone https://github.com/DE611/galbot-dish-serving.git
-cd galbot-dish-serving
-```
-
-이 레포는 pip로 설치하지 않습니다. 스크립트들이 레포 루트를 `sys.path`에 추가하는 방식으로 `galbot_plate` 패키지를 불러옵니다.
-**모든 명령은 레포 루트에서** `python -u ...`로 실행하세요.
+프로젝트 루트에서 `bash scripts/setup.sh`를 한 번 실행하고, 새 셸마다 `source .venv/bin/activate`로 활성화합니다. 설치 버전, GPU 2·3 지정, F0 보상 비교 및 수치 평가 절차는 [README](README.md)에 정리했습니다. 아래 단일 프로세스 예시는 이 서버에서 `bash scripts/on_gpu.sh 2` 또는 `bash scripts/on_gpu.sh 3`을 앞에 붙여 실행합니다.
 
 ### 2.2 설치 확인
 
@@ -98,7 +76,7 @@ galbot_plate/
 assets/
   plate.usd                     tools/make_plate_usd.py로 생성 (rim이 있는 compound primitive 접시)
   galbot_pads.usd               tools/make_robot_usd.py로 생성 (Galbot USD 참조 + 손가락 패드 + mimic 제거)
-scripts/
+scripts/f0/
   train.py                      headless 학습 (단계마다 model_init.pt 저장)
   play_compare.py               좌(학습 전) / 우(학습 후) 렌더 비교, --eval 수치 평가
 tools/
@@ -128,16 +106,16 @@ python -u tools/make_robot_usd.py      # 인터넷 필요 (원본 Galbot USD를 
 python -m tensorboard.main --logdir logs/rsl_rl/galbot_plate --port 6007
 
 # 1) 학습: 첫 단계는 처음부터, 다음 단계부터는 이전 단계 체크포인트에서 시작
-python -u scripts/train.py --task Galbot-Plate-F0-v0 --headless --num_envs 1024
-python -u scripts/train.py --task Galbot-Plate-F1-v0 --headless --num_envs 1024 --init <F0 run>/model_XXXX.pt
+python -u scripts/f0/train.py --task Galbot-Plate-F0-v0 --headless --num_envs 1024
+python -u scripts/f0/train.py --task Galbot-Plate-F1-v0 --headless --num_envs 1024 --init <F0 run>/model_XXXX.pt
 #    -> logs/rsl_rl/galbot_plate/<시각>_<단계>/  (model_init.pt = 이 단계를 시작할 때의 가중치)
 
 # 2) 렌더 비교: env 0(왼쪽) = 학습 전, env 1(오른쪽) = 학습 후. 두 env는 같은 초기 상태에서 시작
-python -u scripts/play_compare.py --task Galbot-Plate-F0-v0 \
+python -u scripts/f0/play_compare.py --task Galbot-Plate-F0-v0 \
     --init <run>/model_init.pt --trained <run>/model_XXXX.pt --episodes 3 [--video]
 
 # 3) 수치 평가 (다음 단계로 넘어가는 기준: 성공률 0.8 이상, 음식 유지율 0.9 이상)
-python -u scripts/play_compare.py --task Galbot-Plate-F3-v0 --trained <ckpt> --eval 256 --headless
+python -u scripts/f0/play_compare.py --task Galbot-Plate-F3-v0 --trained <ckpt> --eval 256 --headless
 
 # 진단: 정책이 rim 근처에서 그리퍼를 열고 있는지 닫고 있는지, rim과의 거리
 python -u tools/diag_policy.py --ckpt <ckpt>
@@ -275,18 +253,20 @@ run 4 중단 직전 로그 (51 it): `gripper_shaping 0.26, grasped 0.004, lifted
 
 ---
 
-## 8. 다음 할 일
+## 8. 기존 run 4 재개 절차
+
+새 보상 비교는 [README](README.md)의 F0 실험 절차를 사용합니다. 이 절은 기존 체크포인트와 관측 형식을 사용하는 재개 절차입니다. 과거 기록의 `placed`와 새 `served`는 성공 정의가 다릅니다.
 
 1. **F0 학습 재개** (run 4를 이어서):
    ```bash
-   python -u scripts/train.py --task Galbot-Plate-F0-v0 --headless --num_envs 1024 \
+   python -u scripts/f0/train.py --task Galbot-Plate-F0-v0 --headless --num_envs 1024 \
        --max_iterations 1000 --init checkpoints/F0_run4_model_50.pt
    ```
    - 확인할 지표: TensorBoard의 `Episode_Reward/grasped`, `lifted`, `placed`
    - 300~400 it가 지나도 grasped가 늘지 않으면 `tools/diag_policy.py`로 rim 근처 그리퍼 열기 비율과 rim 거리를 확인
 2. F0 완료 후 렌더 비교:
    ```bash
-   python -u scripts/play_compare.py --task Galbot-Plate-F0-v0 --init checkpoints/F0_untrained_init.pt --trained <F0 최종>
+   python -u scripts/f0/play_compare.py --task Galbot-Plate-F0-v0 --init checkpoints/F0_untrained_init.pt --trained <F0 최종>
    ```
    그다음 `--eval 256`으로 수치 기준(성공률 0.8 이상, on_frac 0.9 이상)을 확인합니다.
 3. F1 → F2 → F3 순서로 진행합니다. 각 단계는 이전 단계 최종 체크포인트를 `--init`으로 넘깁니다. 비교 렌더의 왼쪽은 그 run의 `model_init.pt`입니다.
@@ -300,8 +280,8 @@ run 4 중단 직전 로그 (51 it): `gripper_shaping 0.26, grasped 0.004, lifted
 ## 9. 주의사항
 
 - **`app.close()`가 멈추는 경우가 있습니다** (원본 PC). 그래서 모든 스크립트는 `os._exit()`로 종료하고, excepthook에서도 강제 종료합니다. 출력이 버퍼링되지 않도록 항상 `python -u`로 실행하세요.
-- 프로세스를 종료할 때 `pkill -f "scripts/train.py"`처럼 넓은 패턴을 쓰면, 그 문자열이 들어간 자기 셸까지 같이 죽습니다. 실행 경로로 앵커를 걸어 PID로 종료하세요:
-  `kill $(pgrep -f "^$(which python) -u scripts/train.py")`
+- 프로세스를 종료할 때 `pkill -f "scripts/f0/train.py"`처럼 넓은 패턴을 쓰면, 그 문자열이 들어간 자기 셸까지 같이 죽습니다. 실행 경로로 앵커를 걸어 PID로 종료하세요:
+  `kill $(pgrep -f "^$(which python) -u scripts/f0/train.py")`
 - 그리퍼 힘 40 N, 패드 마찰 1.2, 손가락 질량 80 g은 **시뮬레이션 안정성을 위한 가정값**입니다. sim-to-real을 하려면 실제 G1 사양으로 보정해야 합니다.
 - `F2`/`F3`는 `MultiAssetSpawnerCfg`를 쓰기 때문에 `replicate_physics=False`입니다 (모든 단계 공통). 그래서 시작이 조금 느립니다.
 - 학습 시작 직후 episode length가 짧게 나오는 건 `init_at_random_ep_len=True` 때문이며 정상입니다.

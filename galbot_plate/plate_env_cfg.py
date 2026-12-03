@@ -9,7 +9,10 @@ import os
 import isaaclab.sim as sim_utils
 from isaaclab.actuators import ImplicitActuatorCfg
 from isaaclab.assets import AssetBaseCfg, RigidObjectCfg, RigidObjectCollectionCfg
+from isaaclab.controllers import DifferentialIKControllerCfg
 from isaaclab.envs import ManagerBasedRLEnvCfg
+from isaaclab.envs.mdp.actions import JointPositionAction
+from isaaclab.envs.mdp.actions.task_space_actions import DifferentialInverseKinematicsAction
 from isaaclab.managers import CurriculumTermCfg as CurrTerm
 from isaaclab.managers import EventTermCfg as EventTerm
 from isaaclab.managers import ObservationGroupCfg as ObsGroup
@@ -24,6 +27,7 @@ from isaaclab.utils import configclass
 from isaaclab_assets.robots.galbot import GALBOT_ONE_CHARLIE_CFG
 
 from . import mdp
+from .mdp import food
 
 ASSETS = os.path.join(os.path.dirname(__file__), "..", "assets")
 PLATE_USD = os.path.join(ASSETS, "plate.usd")
@@ -162,6 +166,7 @@ class ObservationsCfg:
         food_active = ObsTerm(func=mdp.food_active)
         contact = ObsTerm(func=mdp.finger_contact_obs)
         actions = ObsTerm(func=mdp.last_action)
+        serving_progress: ObsTerm | None = None
 
         def __post_init__(self):
             self.enable_corruption = False
@@ -242,6 +247,62 @@ class TerminationsCfg:
     time_out = DoneTerm(func=mdp.time_out, time_out=True)
     plate_dropped = DoneTerm(func=mdp.plate_dropped)
     plate_tipped = DoneTerm(func=mdp.plate_tipped)
+    served: DoneTerm | None = None
+
+
+class RecordPotential:
+    def process_actions(self, actions):
+        # Sample before physics, including on the first transition following each reset.
+        food._bufs(self._env)["previous_potential"] = food.serving_potential(self._env)
+        super().process_actions(actions)
+
+
+class PotentialArmAction(RecordPotential, JointPositionAction):
+    pass
+
+
+class RelativeTCPAction(DifferentialInverseKinematicsAction):
+    def process_actions(self, actions):
+        # Bound each Cartesian command before scaling to metres and radians.
+        super().process_actions(actions.clamp(-1.0, 1.0))
+
+
+class PotentialTCPAction(RecordPotential, RelativeTCPAction):
+    pass
+
+
+@configclass
+class ServingRewardsCfg:
+    success = RewTerm(func=food.served, weight=1.0)
+    progress: RewTerm | None = None
+
+
+def configure_experiment(cfg, reward, gamma, arm_action="joint"):
+    """All three variants share observations and termination. None preserves old checkpoint shapes."""
+    if arm_action == "tcp":
+        cfg.actions.arm = mdp.DifferentialInverseKinematicsActionCfg(
+            class_type=PotentialTCPAction if reward == "potential" else RelativeTCPAction,
+            asset_name="robot", joint_names=["left_arm_joint.*"], body_name="left_gripper_tcp_link",
+            scale=(0.01, 0.01, 0.01, 0.05, 0.05, 0.05),
+            controller=DifferentialIKControllerCfg(command_type="pose", use_relative_mode=True, ik_method="dls"),
+        )
+    elif arm_action != "joint":
+        raise ValueError(f"Unknown arm action {arm_action}")
+    if reward is None:
+        return
+    if reward not in ("legacy", "goal", "potential"):
+        raise ValueError(f"Unknown reward variant {reward}")
+    cfg.observations.policy.serving_progress = ObsTerm(func=food.serving_progress)
+    cfg.terminations.served = DoneTerm(func=food.served)
+    if reward == "legacy":
+        return
+    cfg.curriculum = None
+    cfg.rewards = ServingRewardsCfg()
+    cfg.rewards.success.weight = 1 / (cfg.sim.dt * cfg.decimation)
+    if reward == "potential":
+        if arm_action == "joint":
+            cfg.actions.arm.class_type = PotentialArmAction
+        cfg.rewards.progress = RewTerm(func=food.potential_difference, weight=0.25, params={"gamma": gamma})
 
 
 @configclass

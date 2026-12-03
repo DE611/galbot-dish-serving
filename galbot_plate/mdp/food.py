@@ -24,6 +24,7 @@ FOOD_R_MAX = 0.045  # food center spawn radius; + max half-size 2 cm < 7.1 cm wh
 FOOD_MIN_GAP = 0.032  # min center distance between spawned foods
 TABLE_Z = 0.0  # table top (world z, env-local)
 LIFT_H = 0.04
+SETTLE_SECONDS = 0.30
 
 
 # ---------------------------------------------------------------- buffers / cached state
@@ -36,6 +37,10 @@ def _bufs(env):
             active=torch.zeros(env.num_envs, k, dtype=torch.bool, device=env.device),
             on_prev=torch.zeros(env.num_envs, k, dtype=torch.bool, device=env.device),
             was_lifted=torch.zeros(env.num_envs, dtype=torch.bool, device=env.device),
+            in_transit=torch.zeros(env.num_envs, dtype=torch.bool, device=env.device),
+            carried_near=torch.zeros(env.num_envs, dtype=torch.bool, device=env.device),
+            ever_spilled=torch.zeros(env.num_envs, dtype=torch.bool, device=env.device),
+            settled_steps=torch.zeros(env.num_envs, dtype=torch.long, device=env.device),
             step=-1,
         )
     return env._pf
@@ -105,6 +110,18 @@ def _state(env):
     d_goal_xy = (goal - plate.data.root_pos_w)[:, :2].norm(dim=-1)
     nz = plate_normal_z(env)
     placed = b["was_lifted"] & (d_goal_xy < 0.03) & (z < 0.01) & (nz > 0.97) & ~contact.any(-1)
+    spilled = (b["on_prev"] & ~on).sum(-1)
+    # A lift only at the destination after dragging the plate is not a carry.
+    # The lower height threshold tolerates contact/height jitter in flight.
+    b["in_transit"] &= z > 0.02
+    b["in_transit"] |= lifted & (d_goal_xy > 0.12)
+    lifted_near = b["in_transit"] & lifted & (d_goal_xy < 0.05)
+    b["carried_near"] |= lifted_near
+    b["ever_spilled"] |= spilled > 0
+    stable = placed & b["carried_near"] & (z >= -0.005) & (plate.data.root_lin_vel_w.norm(dim=-1) < 0.03)
+    stable &= plate.data.root_ang_vel_w.norm(dim=-1) < 0.15
+    b["settled_steps"] = torch.where(stable, b["settled_steps"] + 1, 0)
+    settled = b["settled_steps"] >= math.ceil(SETTLE_SECONDS / env.step_dt)
     b.update(
         step=env.common_step_counter,
         grasped=grasped,
@@ -112,7 +129,10 @@ def _state(env):
         carry=grasped & b["was_lifted"],
         on=on,
         on_frac=on_fraction(on, b["active"]),
-        spilled=(b["on_prev"] & ~on).sum(-1).float(),
+        spilled=spilled.float(),
+        lifted_near=lifted_near,
+        settled=settled,
+        served=settled & ~b["ever_spilled"],
         d_goal=d_goal,
         nz=nz,
         placed=placed,
@@ -186,6 +206,12 @@ def finger_contact_obs(env):
     return finger_contact(env).float()
 
 
+def serving_progress(env):
+    b = _bufs(env)
+    dwell = (b["settled_steps"] * env.step_dt / SETTLE_SECONDS).clamp(max=1)
+    return torch.stack((b["was_lifted"], b["in_transit"], b["carried_near"], b["ever_spilled"], dwell), dim=-1)
+
+
 # ---------------------------------------------------------------- rewards
 
 
@@ -248,6 +274,25 @@ def placed(env):
     return s["placed"].float() * s["on_frac"]
 
 
+def served(env):
+    return _state(env)["served"]
+
+
+def serving_potential(env):
+    """Bounded geometric progress at the current physical state, including after reset."""
+    p = env.scene["plate"].data.root_pos_w
+    height = ((p[:, 2] - env.scene.env_origins[:, 2] - TABLE_Z) / LIFT_H).clamp(0, 1)
+    distance = (goal_pos_w(env) - p)[:, :2].norm(dim=-1)
+    approach = 0.5 * (reach_rim(env, 0.10) + reach_rim(env, 0.015))
+    holding = finger_contact(env).all(-1)
+    return torch.where(holding, 1 + height * (2 - torch.tanh(distance / 0.15)), approach)
+
+
+def potential_difference(env, gamma):
+    current = serving_potential(env).masked_fill(env.termination_manager.terminated, 0)
+    return (gamma * current - _bufs(env)["previous_potential"]) / env.step_dt
+
+
 # ---------------------------------------------------------------- terminations
 
 
@@ -262,7 +307,8 @@ def plate_tipped(env, max_angle: float = math.radians(45)):
 # ---------------------------------------------------------------- events
 
 
-def reset_plate_and_food(env, env_ids, x_range, y_range, n_range, park=(0.9, 0.9, -0.77)):
+def reset_plate_and_food(env, env_ids, x_range, y_range, n_range, park=(0.9, 0.9, -0.77),
+                         pinch_starts=None, pinch_probability=0.0, ordered_pinch_starts=False):
     """Random plate pose on the table, then n~U[n_range] foods placed on it without overlap; the rest parked."""
     if env_ids is None:
         env_ids = torch.arange(env.num_envs, device=env.device)
@@ -315,6 +361,29 @@ def reset_plate_and_food(env, env_ids, x_range, y_range, n_range, park=(0.9, 0.9
     b["active"][env_ids] = active
     b["on_prev"][env_ids] = active
     b["was_lifted"][env_ids] = False
+    b["in_transit"][env_ids] = False
+    b["carried_near"][env_ids] = False
+    b["ever_spilled"][env_ids] = False
+    b["settled_steps"][env_ids] = 0
+    if pinch_starts:
+        robot = env.scene["robot"]
+        if "pinch_bank" not in b:
+            bank = torch.load(pinch_starts, weights_only=True, map_location=dev)
+            if bank["joint_names"] != list(robot.joint_names) or not len(bank["plate_pose"]):
+                raise ValueError("Pinch-start bank is empty or has a different robot joint layout")
+            b["pinch_bank"] = bank
+        bank = b["pinch_bank"]
+        if ordered_pinch_starts and (len(bank["plate_pose"]) != env.num_envs or pinch_probability != 1):
+            raise ValueError("Ordered evaluation needs one pinch start per environment and probability 1")
+        selected = env_ids if ordered_pinch_starts else env_ids[torch.rand(n, device=dev) < pinch_probability]
+        if selected.numel():
+            samples = selected if ordered_pinch_starts else torch.randint(len(bank["plate_pose"]), (len(selected),), device=dev)
+            q = bank["joint_pos"][samples]
+            pose = bank["plate_pose"][samples]
+            pose[:, :3] += env.scene.env_origins[selected]
+            robot.write_joint_state_to_sim(q, torch.zeros_like(q), env_ids=selected)
+            robot.set_joint_position_target(q, env_ids=selected)
+            plate.write_root_pose_to_sim(pose, selected)
 
 
 def gripper_shaping(env, pinch_dist: float = 0.008, near_dist: float = 0.05):
