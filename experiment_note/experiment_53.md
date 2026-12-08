@@ -21,9 +21,9 @@
 
 시드 53에서 세 모델의 후보 18개를 모두 학습했다. 동일한 128회 중 보정기를 사용한 에피소드는 SmolVLA 111회, ACT 112회, Diffusion Policy 54회였다. 이 수는 보정할 기회가 얼마나 자주 생겼는지 보여준다. 모든 후보가 최대 6에포크를 소진했고, 각 모델·알고리즘 안에서 학습률이 커질수록 첫 업데이트의 경험적 KL이 커졌다. 전체 범위는 0.0059~0.0158로 조기 종료 기준 0.025 아래였다. 공통 학습률은 별도 검증 장면에서 고른다.
 
-[후보 18개의 정책 변화량](../runs/baseline_rl_53/figures/pilot_update.pdf) · [SmolVLA 시드 42 첫 배치가 포함된 중간 학습 곡선](../runs/baseline_rl_53/figures/smolvla_seed42_first_batch.pdf)
+[후보 18개의 정책 변화량](figures/experiment_53/pilot_update.pdf) · [SmolVLA 시드 42 첫 배치가 포함된 중간 학습 곡선](figures/experiment_53/smolvla_seed42_first_batch.pdf)
 
-검증 장면에서 공통 학습률을 **0.001**로 확정했다. 0.001·0.002·0.004의 순서로 합계는 27/192·26/192·27/192였다. SmolVLA의 PPO는 11·8·8회, GRPO는 8·10·11회였고, ACT는 모든 후보가 4/32, Diffusion Policy는 모두 0/32였다. 동률인 0.001·0.004 사이에서 사전 규칙으로 0.001을 택했다. 학습률 0.002에서 완료했던 SmolVLA 시드 51·52도 같은 학습률 0.001로 다시 학습한다. [검증 그래프](../runs/baseline_rl_53/figures/learning_rate.pdf)
+검증 장면에서 공통 학습률을 **0.001**로 확정했다. 0.001·0.002·0.004의 순서로 합계는 27/192·26/192·27/192였다. SmolVLA의 PPO는 11·8·8회, GRPO는 8·10·11회였고, ACT는 모든 후보가 4/32, Diffusion Policy는 모두 0/32였다. 동률인 0.001·0.004 사이에서 사전 규칙으로 0.001을 택했다. 학습률 0.002에서 완료했던 SmolVLA 시드 51·52도 같은 학습률 0.001로 다시 학습한다. [검증 그래프](figures/experiment_53/learning_rate.pdf)
 
 ## 측정 결과
 
@@ -54,7 +54,7 @@
 | Diffusion Policy | 0/64 | PPO | 0 | 0 | 0 | 0.0% | +0.0%p | 0.0–0.0% |
 | Diffusion Policy | 0/64 | GRPO | 1 | 0 | 0 | 0.5% | +0.5%p | 0.0–1.6% |
 
-[학습률 검증 그림](../runs/baseline_rl_53/figures/learning_rate.pdf) · [시드별 학습 보상](../runs/baseline_rl_53/figures/seed_learning_curves.pdf) · [최종 성공률](../runs/baseline_rl_53/figures/seed_test.pdf)
+[학습률 검증 그림](figures/experiment_53/learning_rate.pdf) · [시드별 학습 보상](figures/experiment_53/seed_learning_curves.pdf) · [최종 성공률](figures/experiment_53/seed_test.pdf)
 
 [후보별 검증 수치](../runs/baseline_rl_53/selection.json) · [시드별 원자료와 실제 환경 스텝 수](../runs/baseline_rl_53/curves.json) · [최종 집계와 장면별 개선·퇴행 수](../runs/baseline_rl_53/results.json)
 
