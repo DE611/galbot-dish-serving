@@ -41,7 +41,17 @@ source .venv/bin/activate
 python -c 'import isaacsim'
 ```
 
-평가용 가중치는 `checkpoints/serving/`에 둔다. 평가 배포본(`galbot-serving-eval.tar.gz`)에 포함된 가중치를 사용할 수 있다.
+## 학습된 모델 다운로드
+
+[Google Drive에서 학습된 모델 다운로드](https://drive.google.com/drive/folders/1uBunT8dh35ehggDawkkKZDO-YmaoAK26?usp=sharing)
+
+SmolVLA, ACT, Diffusion Policy의 학습된 가중치와 각 모델의 PPO·GRPO 보정기(시드 42, 51, 52)를 제공한다. 위 폴더에서 `galbot-serving-weights.tar.gz.part00`부터 `part04`까지 다섯 파일을 모두 내려받아 프로젝트 폴더에 둔다. Drive에서 ZIP으로 받았다면 먼저 ZIP을 푼다.
+
+프로젝트 폴더에서 아래 명령을 실행하면 가중치가 `checkpoints/serving/`에 배치된다.
+
+```bash
+cat galbot-serving-weights.tar.gz.part0{0..4} | tar -xz
+```
 
 ## 실험 실행
 
